@@ -38,10 +38,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onDestroy() {
-        mediaSession?.run {
-            player.release()
-            release()
-        }
+        mediaSession?.run { player.release(); release() }
         mediaSession = null
         super.onDestroy()
     }
@@ -58,7 +55,6 @@ class PlayerEngine(ctx: Context, private val ratingStore: RatingStore) {
     var durationMs by mutableLongStateOf(0L)
     var shuffleEnabled by mutableStateOf(false)
     var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
-    var sleepEndTimeMs by mutableLongStateOf(0L)
     var ratingBumpTrigger by mutableIntStateOf(0)
 
     init {
@@ -68,22 +64,13 @@ class PlayerEngine(ctx: Context, private val ratingStore: RatingStore) {
             val ctrl = runCatching { future.get() }.getOrNull() ?: return@addListener
             controller = ctrl
             ctrl.addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(playing: Boolean) {
-                    isPlaying = playing
-                }
+                override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     val idx = ctrl.currentMediaItemIndex
-                    if (idx in queue.indices) {
-                        currentTrack = queue[idx]
-                        lastCountedId = null
-                    }
+                    if (idx in queue.indices) { currentTrack = queue[idx]; lastCountedId = null }
                 }
-                override fun onRepeatModeChanged(mode: Int) {
-                    repeatMode = mode
-                }
-                override fun onShuffleModeEnabledChanged(enabled: Boolean) {
-                    shuffleEnabled = enabled
-                }
+                override fun onRepeatModeChanged(mode: Int) { repeatMode = mode }
+                override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
             })
         }, MoreExecutors.directExecutor())
     }
@@ -96,52 +83,27 @@ class PlayerEngine(ctx: Context, private val ratingStore: RatingStore) {
         currentTrack = tracks[safeIdx]
         lastCountedId = null
         val items = tracks.map { t ->
-            val meta = MediaMetadata.Builder()
-                .setTitle(t.title)
-                .setArtist(t.artist)
-                .setAlbumTitle(t.album)
-                .setArtworkUri(t.artUri)
-                .build()
-            MediaItem.Builder()
-                .setMediaId(t.id)
-                .setUri(t.uri)
-                .setMediaMetadata(meta)
-                .build()
+            val meta = MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album).setArtworkUri(t.artUri).build()
+            MediaItem.Builder().setMediaId(t.id).setUri(t.uri).setMediaMetadata(meta).build()
         }
         ctrl.setMediaItems(items, safeIdx, 0L)
         ctrl.prepare()
         ctrl.play()
     }
 
-    fun togglePlayPause() {
-        val ctrl = controller ?: return
-        if (ctrl.isPlaying) ctrl.pause() else ctrl.play()
-    }
-
+    fun togglePlayPause() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
     fun next() { controller?.seekToNextMediaItem() }
     fun prev() { controller?.seekToPreviousMediaItem() }
-
-    fun seekTo(ms: Long) {
-        controller?.seekTo(ms)
-        positionMs = ms
-    }
-
-    fun toggleShuffle() {
-        val ctrl = controller ?: return
-        ctrl.shuffleModeEnabled = !ctrl.shuffleModeEnabled
-    }
-
+    fun seekTo(ms: Long) { controller?.seekTo(ms); positionMs = ms }
+    fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
     fun cycleRepeat() {
-        val ctrl = controller ?: return
-        ctrl.repeatMode = when (ctrl.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
+        controller?.let {
+            it.repeatMode = when (it.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
         }
-    }
-
-    fun setSleepMinutes(minutes: Int) {
-        sleepEndTimeMs = if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L
     }
 
     fun tick() {
@@ -150,21 +112,13 @@ class PlayerEngine(ctx: Context, private val ratingStore: RatingStore) {
         positionMs = ctrl.currentPosition.coerceAtLeast(0L)
         val d = ctrl.duration
         durationMs = if (d > 0L) d else (currentTrack?.durationMs ?: 0L)
-
         val cur = currentTrack
-        if (cur != null && isPlaying && positionMs >= 15_000L && lastCountedId != cur.id) {
+        if (cur != null && !cur.isRadio && isPlaying && positionMs >= 10_000L && lastCountedId != cur.id) {
             lastCountedId = cur.id
             ratingStore.increment(cur.id)
             ratingBumpTrigger++
         }
-        if (sleepEndTimeMs > 0L && System.currentTimeMillis() >= sleepEndTimeMs) {
-            sleepEndTimeMs = 0L
-            if (ctrl.isPlaying) ctrl.pause()
-        }
     }
 
-    fun release() {
-        controller?.release()
-        controller = null
-    }
+    fun release() { controller?.release(); controller = null }
 }
