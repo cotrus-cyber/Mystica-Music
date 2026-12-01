@@ -30,85 +30,39 @@ val GreenSoft = Color(0xFFECFDF5)
 
 @Composable
 fun TrackArt(track: AudioTrack, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.background(GreenSoft),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = if (track.isRadio) Icons.Outlined.Radio else Icons.Outlined.MusicNote,
-            contentDescription = null,
-            tint = GreenDark,
-            modifier = Modifier.size(26.dp)
-        )
+    Box(modifier = modifier.background(GreenSoft), contentAlignment = Alignment.Center) {
+        Icon(if (track.isRadio) Icons.Outlined.Radio else Icons.Outlined.MusicNote, null, tint = GreenDark, modifier = Modifier.size(26.dp))
         if (track.artUri != null) {
-            AsyncImage(
-                model = track.artUri,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            AsyncImage(model = track.artUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
     }
 }
 
 @Composable
-fun MiniPlayerBar(
-    engine: PlayerEngine,
-    isFav: Boolean,
-    onToggleFav: () -> Unit,
-    onOpenFull: () -> Unit
-) {
+fun MiniPlayerBar(engine: PlayerEngine, isFav: Boolean, onToggleFav: () -> Unit, onOpenFull: () -> Unit) {
     val track = engine.currentTrack ?: return
-    Surface(
-        color = Color.White,
-        shadowElevation = 6.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpenFull() }
-    ) {
+    Surface(color = Color.White, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth().clickable { onOpenFull() }) {
         Column {
             if (!track.isRadio && engine.durationMs > 0L) {
                 LinearProgressIndicator(
                     progress = { (engine.positionMs.toFloat() / engine.durationMs.toFloat()).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(2.5.dp),
-                    color = GreenAccent,
-                    trackColor = GreenSoft
+                    modifier = Modifier.fillMaxWidth().height(2.5.dp), color = GreenAccent, trackColor = GreenSoft
                 )
             } else if (track.isRadio) {
                 Box(Modifier.fillMaxWidth().height(2.5.dp).background(GreenAccent))
             }
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TrackArt(track, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(track.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        if (track.isRadio) "LIVE · ${track.artist}" else track.artist,
-                        fontSize = 12.sp,
-                        color = if (track.isRadio) GreenDark else Color(0xFF6B7280),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(if (track.isRadio) "LIVE · ${track.artist}" else track.artist, fontSize = 12.sp, color = if (track.isRadio) GreenDark else Color(0xFF6B7280), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = onToggleFav) {
-                    Icon(
-                        if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        null,
-                        tint = if (isFav) GreenAccent else Color(0xFF6B7280)
-                    )
+                    Icon(if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, tint = if (isFav) GreenAccent else Color(0xFF6B7280))
                 }
-                IconButton(
-                    onClick = { engine.togglePlayPause() },
-                    modifier = Modifier.size(40.dp).background(GreenAccent, CircleShape)
-                ) {
-                    Icon(
-                        if (engine.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        null,
-                        tint = Color.White
-                    )
+                IconButton(onClick = { engine.togglePlayPause() }, modifier = Modifier.size(40.dp).background(GreenAccent, CircleShape)) {
+                    Icon(if (engine.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = Color.White)
                 }
             }
         }
@@ -117,52 +71,27 @@ fun MiniPlayerBar(
 
 @Composable
 fun FullPlayerScreen(
-    engine: PlayerEngine,
-    isFav: Boolean,
-    ratingScore: Int,
-    onToggleFav: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onRandomRadio: () -> Unit,
-    onClose: () -> Unit
+    engine: PlayerEngine, isFav: Boolean, ratingScore: Int,
+    onToggleFav: () -> Unit, onAddToPlaylist: () -> Unit, onRandomRadio: () -> Unit, onClose: () -> Unit
 ) {
     val track = engine.currentTrack ?: return
-    var showSleepDialog by remember { mutableStateOf(false) }
     var seekingPos by remember { mutableLongStateOf(-1L) }
 
     Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, null, modifier = Modifier.size(30.dp)) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (track.isRadio) "МИРОВОЕ РАДИО" else "СЕЙЧАС ИГРАЕТ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GreenDark, letterSpacing = 1.sp)
-                    if (ratingScore > 0) {
-                        Text("Прослушиваний: $ratingScore", fontSize = 11.sp, color = Color(0xFF6B7280))
-                    }
+                    if (ratingScore > 0 && !track.isRadio) Text("Прослушиваний: $ratingScore", fontSize = 11.sp, color = Color(0xFF6B7280))
                 }
-                IconButton(onClick = { showSleepDialog = true }) {
-                    Icon(
-                        Icons.Outlined.Bedtime,
-                        null,
-                        tint = if (engine.sleepEndTimeMs > 0L) GreenAccent else Color(0xFF374151)
-                    )
-                }
+                Spacer(Modifier.size(48.dp))
             }
 
-            TrackArt(
-                track = track,
-                modifier = Modifier
-                    .fillMaxWidth(0.82f)
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(26.dp))
-            )
+            TrackArt(track = track, modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(1f).clip(RoundedCornerShape(26.dp)))
 
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -171,29 +100,16 @@ fun FullPlayerScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(track.artist, fontSize = 14.sp, color = Color(0xFF6B7280), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (!track.isRadio) {
-                        IconButton(onClick = onAddToPlaylist) { Icon(Icons.Outlined.PlaylistAdd, null, tint = Color(0xFF374151)) }
-                    }
+                    if (!track.isRadio) IconButton(onClick = onAddToPlaylist) { Icon(Icons.Outlined.PlaylistAdd, null, tint = Color(0xFF374151)) }
                     IconButton(onClick = onToggleFav) {
-                        Icon(
-                            if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            null,
-                            tint = if (isFav) GreenAccent else Color(0xFF374151),
-                            modifier = Modifier.size(28.dp)
-                        )
+                        Icon(if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, tint = if (isFav) GreenAccent else Color(0xFF374151), modifier = Modifier.size(28.dp))
                     }
                 }
-
                 Spacer(Modifier.height(16.dp))
                 if (track.isRadio) {
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(GreenSoft)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(GreenSoft).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).background(GreenAccent, CircleShape))
@@ -212,16 +128,9 @@ fun FullPlayerScreen(
                     Slider(
                         value = cur.toFloat().coerceIn(0f, dur.toFloat()),
                         onValueChange = { seekingPos = it.toLong() },
-                        onValueChangeFinished = {
-                            if (seekingPos >= 0L) engine.seekTo(seekingPos)
-                            seekingPos = -1L
-                        },
+                        onValueChangeFinished = { if (seekingPos >= 0L) engine.seekTo(seekingPos); seekingPos = -1L },
                         valueRange = 0f..dur.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = GreenAccent,
-                            activeTrackColor = GreenAccent,
-                            inactiveTrackColor = GreenSoft
-                        )
+                        colors = SliderDefaults.colors(thumbColor = GreenAccent, activeTrackColor = GreenAccent, inactiveTrackColor = GreenSoft)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(fmtTime(cur), fontSize = 12.sp, color = Color(0xFF6B7280))
@@ -230,74 +139,29 @@ fun FullPlayerScreen(
                 }
             }
 
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { engine.toggleShuffle() }) {
-                    Icon(Icons.Filled.Shuffle, null, tint = if (engine.shuffleEnabled) GreenAccent else Color(0xFF9CA3AF))
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { engine.toggleShuffle() }) { Icon(Icons.Filled.Shuffle, null, tint = if (engine.shuffleEnabled) GreenAccent else Color(0xFF9CA3AF)) }
+                IconButton(onClick = { engine.prev() }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.SkipPrevious, null, modifier = Modifier.size(36.dp)) }
+                IconButton(onClick = { engine.togglePlayPause() }, modifier = Modifier.size(72.dp).background(GreenAccent, CircleShape)) {
+                    Icon(if (engine.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(38.dp))
                 }
-                IconButton(onClick = { engine.prev() }, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.Filled.SkipPrevious, null, modifier = Modifier.size(36.dp))
-                }
-                IconButton(
-                    onClick = { engine.togglePlayPause() },
-                    modifier = Modifier.size(72.dp).background(GreenAccent, CircleShape)
-                ) {
-                    Icon(
-                        if (engine.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        null,
-                        tint = Color.White,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
-                IconButton(onClick = { engine.next() }, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.Filled.SkipNext, null, modifier = Modifier.size(36.dp))
-                }
+                IconButton(onClick = { engine.next() }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.SkipNext, null, modifier = Modifier.size(36.dp)) }
                 IconButton(onClick = { engine.cycleRepeat() }) {
-                    Icon(
-                        if (engine.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                        null,
-                        tint = if (engine.repeatMode != Player.REPEAT_MODE_OFF) GreenAccent else Color(0xFF9CA3AF)
-                    )
+                    Icon(if (engine.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, null, tint = if (engine.repeatMode != Player.REPEAT_MODE_OFF) GreenAccent else Color(0xFF9CA3AF))
                 }
             }
         }
-    }
-
-    if (showSleepDialog) {
-        AlertDialog(
-            onDismissRequest = { showSleepDialog = false },
-            containerColor = Color.White,
-            title = { Text("Таймер сна", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Выключить таймер", 15 to "15 минут", 30 to "30 минут", 45 to "45 минут", 60 to "60 минут").forEach { (min, label) ->
-                        TextButton(onClick = { engine.setSleepMinutes(min); showSleepDialog = false }, modifier = Modifier.fillMaxWidth()) {
-                            Text(label, color = if (min == 0) Color(0xFFEF4444) else Color(0xFF111827), modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-            },
-            confirmButton = {}
-        )
     }
 }
 
 @Composable
 fun FolderFilterDialog(
-    allFolders: List<Pair<String, Int>>,
-    allowed: Set<String>,
-    hasFilter: Boolean,
-    onSave: (Set<String>) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit
+    allFolders: List<Pair<String, Int>>, allowed: Set<String>, hasFilter: Boolean,
+    onSave: (Set<String>) -> Unit, onReset: () -> Unit, onDismiss: () -> Unit
 ) {
     var selected by remember { mutableStateOf(if (hasFilter) allowed else allFolders.map { it.first }.toSet()) }
     AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
+        onDismissRequest = onDismiss, containerColor = Color.White,
         title = { Text("Папки с музыкой", fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
@@ -306,18 +170,8 @@ fun FolderFilterDialog(
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(allFolders) { (name, count) ->
                         val checked = name in selected
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { selected = if (checked) selected - name else selected + name }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { selected = if (checked) selected - name else selected + name },
-                                colors = CheckboxDefaults.colors(checkedColor = GreenAccent)
-                            )
+                        Row(Modifier.fillMaxWidth().clickable { selected = if (checked) selected - name else selected + name }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = checked, onCheckedChange = { selected = if (checked) selected - name else selected + name }, colors = CheckboxDefaults.colors(checkedColor = GreenAccent))
                             Text(name, modifier = Modifier.weight(1f), fontSize = 14.sp)
                             Text("$count", fontSize = 12.sp, color = Color(0xFF6B7280))
                         }
@@ -325,13 +179,7 @@ fun FolderFilterDialog(
                 }
             }
         },
-        dismissButton = {
-            TextButton(onClick = { onReset(); onDismiss() }) { Text("Показать все", color = Color(0xFF6B7280)) }
-        },
-        confirmButton = {
-            Button(onClick = { onSave(selected); onDismiss() }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) {
-                Text("Сохранить", color = Color.White)
-            }
-        }
+        dismissButton = { TextButton(onClick = { onReset(); onDismiss() }) { Text("Показать все", color = Color(0xFF6B7280)) } },
+        confirmButton = { Button(onClick = { onSave(selected); onDismiss() }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) { Text("Сохранить", color = Color.White) } }
     )
 }
