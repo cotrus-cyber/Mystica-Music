@@ -63,9 +63,11 @@ fun MysticaMusicApp() {
     val playlistStore = remember { PlaylistStore(ctx) }
     val engine = remember { PlayerEngine(ctx, ratingStore) }
 
-    val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-    var hasPerm by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED) }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasPerm = it }
+    val audioPerm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    var hasPerm by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, audioPerm) == PackageManager.PERMISSION_GRANTED) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        hasPerm = res[audioPerm] == true || ContextCompat.checkSelfPermission(ctx, audioPerm) == PackageManager.PERMISSION_GRANTED
+    }
 
     var allTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var hasFolderFilter by remember { mutableStateOf(folderStore.hasCustomFilter()) }
@@ -91,7 +93,14 @@ fun MysticaMusicApp() {
     DisposableEffect(Unit) { onDispose { engine.release() } }
     LaunchedEffect(Unit) { while (true) { engine.tick(); delay(350) } }
     LaunchedEffect(engine.ratingBumpTrigger) { if (engine.ratingBumpTrigger > 0) scores = ratingStore.loadAllScores() }
-    LaunchedEffect(hasPerm) { if (hasPerm) allTracks = withContext(Dispatchers.IO) { loadAllAudio(ctx) } else permLauncher.launch(perm) }
+    LaunchedEffect(hasPerm) {
+        if (hasPerm) allTracks = withContext(Dispatchers.IO) { loadAllAudio(ctx) }
+        val req = buildList {
+            if (!hasPerm) add(audioPerm)
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (req.isNotEmpty()) permLauncher.launch(req.toTypedArray())
+    }
 
     fun loadStyle(style: String) { selectedStyle = style; radioLoading = true; scope.launch { radioStations = fetchStationsByStyle(style); radioLoading = false } }
     fun playRandomRadio() { radioLoading = true; scope.launch { val st = fetchRandomRadio(selectedStyle); radioLoading = false; if (st != null) engine.playList(listOf(st), 0) } }
@@ -156,7 +165,7 @@ fun MysticaMusicApp() {
             if (!hasPerm && tab != 4) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Нужен доступ к аудиофайлам", color = Color(0xFF6B7280)); Spacer(Modifier.height(12.dp))
-                    Button({ permLauncher.launch(perm) }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) { Text("Разрешить", color = Color.White) }
+                    Button({ permLauncher.launch(arrayOf(audioPerm)) }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) { Text("Разрешить", color = Color.White) }
                 }
             } else when (tab) {
                 0 -> PlaylistsTabView(playlists, allTracks, myTopTracks, openedPlaylistId, engine, scores, favIds, { openedPlaylistId = it }, { showNewPlaylistDialog = true }, { playlists = playlistStore.delete(it) }, { plId, trId -> playlists = playlistStore.removeTrack(plId, trId) }, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
