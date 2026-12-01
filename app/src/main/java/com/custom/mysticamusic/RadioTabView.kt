@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -87,7 +88,7 @@ fun PlaylistsTabView(
         }
     } else {
         val map = allTracks.associateBy { it.id }
-        TrackListView(activePl.trackIds.mapNotNull { map[it] }, engine, scores, favIds, onToggleFav, null) {
+        TrackListView(activePl.trackIds.mapNotNull { map[it] }, engine, scores, favIds, onToggleFav, onAddToPlaylist) {
             onRemoveTrack(activePl.id, it.id)
         }
     }
@@ -112,7 +113,7 @@ fun RadioTabView(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(customTag, { customTag = it }, placeholder = { Text("Свой стиль (dub, metal, 80s...)") }, singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = GreenAccent))
                     Spacer(Modifier.width(8.dp))
-                    IconButton(onClick = { if (customTag.isNotBlank()) onSelectStyle(customTag) }, modifier = Modifier.size(50.dp).background(GreenSoft, RoundedCornerShape(12.dp))) { Icon(Icons.Filled.Search, null, tint = GreenDark) }
+                    IconButton(onClick = { if (customTag.isNotBlank()) onSelectStyle(customTag.trim()) }, modifier = Modifier.size(50.dp).background(GreenSoft, RoundedCornerShape(12.dp))) { Icon(Icons.Filled.Search, null, tint = GreenDark) }
                 }
             }
             item {
@@ -120,7 +121,11 @@ fun RadioTabView(
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RADIO_STYLES.forEach { st ->
-                        Surface(shape = RoundedCornerShape(12.dp), color = GreenSoft, modifier = Modifier.clickable { onSelectStyle(st) }) {
+                        Surface(
+                            onClick = { onSelectStyle(st) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = GreenSoft
+                        ) {
                             Text(st, color = GreenDark, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                         }
                     }
@@ -129,6 +134,14 @@ fun RadioTabView(
         }
     } else if (radioLoading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GreenAccent) }
+    } else if (radioStations.isEmpty()) {
+        Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text("Станции по стилю «$selectedStyle» не найдены", color = Color(0xFF6B7280), fontSize = 15.sp)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { onSelectStyle(selectedStyle) }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) {
+                Text("Попробовать снова", color = Color.White)
+            }
+        }
     } else {
         TrackListView(radioStations, engine, scores, favIds, onToggleFav, null, headerContent = {
             Button(onClick = onRandomRadio, colors = ButtonDefaults.buttonColors(containerColor = GreenSoft), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -151,19 +164,37 @@ fun TrackListView(
         itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { index, track ->
             val isCurrent = engine.currentTrack?.id == track.id
             val score = scores[track.id] ?: 0
-            Row(Modifier.fillMaxWidth().background(if (isCurrent) GreenSoft.copy(alpha = 0.65f) else Color.Transparent).clickable { engine.playList(tracks, index) }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TrackArt(track, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(track.title, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium, color = if (isCurrent) GreenDark else Color(0xFF111827), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (score > 0 && !track.isRadio) Text("★ $score · ", fontSize = 12.sp, color = GreenDark, fontWeight = FontWeight.SemiBold)
-                        Text(if (track.isRadio) track.artist else "${track.artist} · ${fmtTime(track.durationMs)}", fontSize = 12.sp, color = Color(0xFF6B7280), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(
+                Modifier.fillMaxWidth().background(if (isCurrent) GreenSoft.copy(alpha = 0.65f) else Color.Transparent).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    Modifier.weight(1f).clickable { engine.playList(tracks, index) }.padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TrackArt(track, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(track.title, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium, color = if (isCurrent) GreenDark else Color(0xFF111827), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (score > 0 && !track.isRadio) Text("★ $score · ", fontSize = 12.sp, color = GreenDark, fontWeight = FontWeight.SemiBold)
+                            Text(if (track.isRadio) track.artist else "${track.artist} · ${fmtTime(track.durationMs)}", fontSize = 12.sp, color = Color(0xFF6B7280), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
-                IconButton(onClick = { onToggleFav(track) }) { Icon(if (track.id in favIds) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, tint = if (track.id in favIds) GreenAccent else Color(0xFF9CA3AF), modifier = Modifier.size(20.dp)) }
-                if (onAddToPlaylist != null && !track.isRadio) IconButton(onClick = { onAddToPlaylist(track) }) { Icon(Icons.Outlined.PlaylistAdd, null, tint = Color(0xFF6B7280), modifier = Modifier.size(20.dp)) }
-                if (onRemoveFromPlaylist != null) IconButton(onClick = { onRemoveFromPlaylist(track) }) { Icon(Icons.Outlined.RemoveCircleOutline, null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp)) }
+                Box(Modifier.size(38.dp).clip(CircleShape).clickable { onToggleFav(track) }, contentAlignment = Alignment.Center) {
+                    Icon(if (track.id in favIds) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, tint = if (track.id in favIds) GreenAccent else Color(0xFF9CA3AF), modifier = Modifier.size(20.dp))
+                }
+                if (onAddToPlaylist != null && !track.isRadio) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).clickable { onAddToPlaylist(track) }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.PlaylistAdd, null, tint = Color(0xFF374151), modifier = Modifier.size(22.dp))
+                    }
+                }
+                if (onRemoveFromPlaylist != null) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).clickable { onRemoveFromPlaylist(track) }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.RemoveCircleOutline, null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
+                    }
+                }
             }
         }
     }
