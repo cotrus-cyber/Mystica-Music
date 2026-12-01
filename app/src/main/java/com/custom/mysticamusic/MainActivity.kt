@@ -123,68 +123,67 @@ fun MysticaMusicApp() {
     if (fullPlayerOpen && engine.currentTrack != null) {
         val cur = engine.currentTrack!!
         FullPlayerScreen(engine, cur.id in favIds, scores[cur.id] ?: 0, { favIds = favStore.toggle(cur); savedRadios = favStore.loadSavedRadios() }, { trackForPlaylist = cur }, { playRandomRadio() }, { fullPlayerOpen = false })
-        return
-    }
-
-    Scaffold(
-        topBar = {
-            if (showSearch) {
-                TopAppBar(
-                    title = { OutlinedTextField(searchQuery, { searchQuery = it }, placeholder = { Text("Поиск...") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = GreenAccent, cursorColor = GreenAccent)) },
-                    navigationIcon = { IconButton({ showSearch = false; searchQuery = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
-                )
-            } else {
-                val barTitle = openedFolder ?: if (openedPlaylistId == MY_TOP_ID) "Мой Топ (до 500)" else playlists.firstOrNull { it.id == openedPlaylistId }?.name ?: if (tab == 4 && selectedStyle != null) selectedStyle!! else "Mystica Music"
-                val hasBack = openedFolder != null || openedPlaylistId != null || (tab == 4 && selectedStyle != null)
-                TopAppBar(
-                    title = { Text(barTitle, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                    navigationIcon = { if (hasBack) IconButton({ when { openedFolder != null -> openedFolder = null; openedPlaylistId != null -> openedPlaylistId = null; else -> { selectedStyle = null; radioStations = emptyList() } } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
-                    actions = {
-                        if (tab in 0..3) IconButton({ showSearch = true }) { Icon(Icons.Outlined.Search, null) }
-                        IconButton({ showFolderSettings = true }) { Icon(Icons.Outlined.FolderSpecial, null, tint = if (hasFolderFilter) GreenAccent else Color(0xFF374151)) }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
-                )
-            }
-        },
-        bottomBar = {
-            Column {
-                MiniPlayerBar(engine, engine.currentTrack?.id in favIds, { engine.currentTrack?.let { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() } }, { fullPlayerOpen = true })
-                HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFE5E7EB))
-                NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                    listOf(Triple(0, "Плейлисты", Icons.Outlined.QueueMusic), Triple(1, "Треки", Icons.Outlined.MusicNote), Triple(2, "Папки", Icons.Outlined.Folder), Triple(3, "Избранное", Icons.Outlined.FavoriteBorder), Triple(4, "Радио", Icons.Outlined.Radio)).forEach { (idx, label, icon) ->
-                        NavigationBarItem(selected = tab == idx, onClick = { tab = idx; openedFolder = null; openedPlaylistId = null }, icon = { Icon(icon, null) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, selectedTextColor = GreenDark, indicatorColor = GreenSoft))
-                    }
+    } else {
+        Scaffold(
+            topBar = {
+                if (showSearch) {
+                    TopAppBar(
+                        title = { OutlinedTextField(searchQuery, { searchQuery = it }, placeholder = { Text("Поиск...") }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = GreenAccent, cursorColor = GreenAccent)) },
+                        navigationIcon = { IconButton({ showSearch = false; searchQuery = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                    )
+                } else {
+                    val barTitle = openedFolder ?: if (openedPlaylistId == MY_TOP_ID) "Мой Топ (до 500)" else playlists.firstOrNull { it.id == openedPlaylistId }?.name ?: if (tab == 4 && selectedStyle != null) selectedStyle!! else "Mystica Music"
+                    val hasBack = openedFolder != null || openedPlaylistId != null || (tab == 4 && selectedStyle != null)
+                    TopAppBar(
+                        title = { Text(barTitle, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                        navigationIcon = { if (hasBack) IconButton({ when { openedFolder != null -> openedFolder = null; openedPlaylistId != null -> openedPlaylistId = null; else -> { selectedStyle = null; radioStations = emptyList() } } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
+                        actions = {
+                            if (tab in 0..3) IconButton({ showSearch = true }) { Icon(Icons.Outlined.Search, null) }
+                            IconButton({ showFolderSettings = true }) { Icon(Icons.Outlined.FolderSpecial, null, tint = if (hasFolderFilter) GreenAccent else Color(0xFF374151)) }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                    )
                 }
-            }
-        },
-        containerColor = Color.White
-    ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
-            if (!hasPerm && tab != 4) {
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Нужен доступ к аудиофайлам", color = Color(0xFF6B7280)); Spacer(Modifier.height(12.dp))
-                    Button({ permLauncher.launch(arrayOf(audioPerm)) }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) { Text("Разрешить", color = Color.White) }
-                }
-            } else when (tab) {
-                0 -> PlaylistsTabView(playlists, allTracks, myTopTracks, openedPlaylistId, engine, scores, favIds, { openedPlaylistId = it }, { showNewPlaylistDialog = true }, { playlists = playlistStore.delete(it) }, { plId, trId -> playlists = playlistStore.removeTrack(plId, trId) }, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
-                1 -> TrackListView(visibleTracks, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
-                2 -> if (openedFolder == null) {
-                    val folders = filteredTracks.groupBy { it.folder }.toList().sortedByDescending { it.second.size }
-                    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(folders) { (fName, fTracks) ->
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFF9FAFB)).clickable { openedFolder = fName }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(44.dp).background(GreenSoft, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Folder, null, tint = GreenDark) }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) { Text(fName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text("${fTracks.size} треков", fontSize = 12.sp, color = Color(0xFF6B7280)) }
-                                Icon(Icons.Filled.ChevronRight, null, tint = Color(0xFF9CA3AF))
-                            }
+            },
+            bottomBar = {
+                Column {
+                    MiniPlayerBar(engine, engine.currentTrack?.id in favIds, { engine.currentTrack?.let { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() } }, { fullPlayerOpen = true })
+                    HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFE5E7EB))
+                    NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
+                        listOf(Triple(0, "Плейлисты", Icons.Outlined.QueueMusic), Triple(1, "Треки", Icons.Outlined.MusicNote), Triple(2, "Папки", Icons.Outlined.Folder), Triple(3, "Избранное", Icons.Outlined.FavoriteBorder), Triple(4, "Радио", Icons.Outlined.Radio)).forEach { (idx, label, icon) ->
+                            NavigationBarItem(selected = tab == idx, onClick = { tab = idx; openedFolder = null; openedPlaylistId = null }, icon = { Icon(icon, null) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, selectedTextColor = GreenDark, indicatorColor = GreenSoft))
                         }
                     }
-                } else TrackListView(filteredTracks.filter { it.folder == openedFolder }, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
-                3 -> TrackListView(filteredTracks.filter { it.id in favIds } + savedRadios.filter { it.id in favIds }, engine, scores, favIds, { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() }, { trackForPlaylist = it })
-                4 -> RadioTabView(selectedStyle, radioStations, radioLoading, engine, scores, favIds, { loadStyle(it) }, { playRandomRadio() }, { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() })
+                }
+            },
+            containerColor = Color.White
+        ) { pad ->
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                if (!hasPerm && tab != 4) {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Нужен доступ к аудиофайлам", color = Color(0xFF6B7280)); Spacer(Modifier.height(12.dp))
+                        Button({ permLauncher.launch(arrayOf(audioPerm)) }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) { Text("Разрешить", color = Color.White) }
+                    }
+                } else when (tab) {
+                    0 -> PlaylistsTabView(playlists, allTracks, myTopTracks, openedPlaylistId, engine, scores, favIds, { openedPlaylistId = it }, { showNewPlaylistDialog = true }, { playlists = playlistStore.delete(it) }, { plId, trId -> playlists = playlistStore.removeTrack(plId, trId) }, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
+                    1 -> TrackListView(visibleTracks, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
+                    2 -> if (openedFolder == null) {
+                        val folders = filteredTracks.groupBy { it.folder }.toList().sortedByDescending { it.second.size }
+                        LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(folders) { (fName, fTracks) ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFF9FAFB)).clickable { openedFolder = fName }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(44.dp).background(GreenSoft, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Folder, null, tint = GreenDark) }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) { Text(fName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text("${fTracks.size} треков", fontSize = 12.sp, color = Color(0xFF6B7280)) }
+                                    Icon(Icons.Filled.ChevronRight, null, tint = Color(0xFF9CA3AF))
+                                }
+                            }
+                        }
+                    } else TrackListView(filteredTracks.filter { it.folder == openedFolder }, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
+                    3 -> TrackListView(filteredTracks.filter { it.id in favIds } + savedRadios.filter { it.id in favIds }, engine, scores, favIds, { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() }, { trackForPlaylist = it })
+                    4 -> RadioTabView(selectedStyle, radioStations, radioLoading, engine, scores, favIds, { loadStyle(it) }, { playRandomRadio() }, { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() })
+                }
             }
         }
     }
