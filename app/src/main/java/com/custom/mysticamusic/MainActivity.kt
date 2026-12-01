@@ -40,18 +40,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val MusicScheme = lightColorScheme(
-    primary = GreenAccent, onPrimary = Color.White,
-    background = Color.White, onBackground = Color(0xFF111827),
-    surface = Color.White, onSurface = Color(0xFF111827),
+    primary = GreenAccent, onPrimary = Color.White, background = Color.White,
+    onBackground = Color(0xFF111827), surface = Color.White, onSurface = Color(0xFF111827),
     secondaryContainer = GreenSoft, onSecondaryContainer = GreenDark
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
-        )
+        enableEdgeToEdge(SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT), SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE))
         super.onCreate(savedInstanceState)
         setContent { MaterialTheme(colorScheme = MusicScheme) { MysticaMusicApp() } }
     }
@@ -82,7 +78,6 @@ fun MysticaMusicApp() {
     var tab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
-    var sortByRating by remember { mutableStateOf(true) }
     var openedFolder by remember { mutableStateOf<String?>(null) }
     var openedPlaylistId by remember { mutableStateOf<String?>(null) }
     var fullPlayerOpen by remember { mutableStateOf(false) }
@@ -96,24 +91,10 @@ fun MysticaMusicApp() {
     DisposableEffect(Unit) { onDispose { engine.release() } }
     LaunchedEffect(Unit) { while (true) { engine.tick(); delay(350) } }
     LaunchedEffect(engine.ratingBumpTrigger) { if (engine.ratingBumpTrigger > 0) scores = ratingStore.loadAllScores() }
-    LaunchedEffect(hasPerm) {
-        if (hasPerm) allTracks = withContext(Dispatchers.IO) { loadAllAudio(ctx) }
-        else permLauncher.launch(perm)
-    }
+    LaunchedEffect(hasPerm) { if (hasPerm) allTracks = withContext(Dispatchers.IO) { loadAllAudio(ctx) } else permLauncher.launch(perm) }
 
-    fun loadStyle(style: String) {
-        selectedStyle = style; radioLoading = true
-        scope.launch { radioStations = fetchStationsByStyle(style); radioLoading = false }
-    }
-
-    fun playRandomRadio() {
-        radioLoading = true
-        scope.launch {
-            val station = fetchRandomRadio(selectedStyle)
-            radioLoading = false
-            if (station != null) engine.playList(listOf(station), 0)
-        }
-    }
+    fun loadStyle(style: String) { selectedStyle = style; radioLoading = true; scope.launch { radioStations = fetchStationsByStyle(style); radioLoading = false } }
+    fun playRandomRadio() { radioLoading = true; scope.launch { val st = fetchRandomRadio(selectedStyle); radioLoading = false; if (st != null) engine.playList(listOf(st), 0) } }
 
     BackHandler(fullPlayerOpen || showSearch || openedFolder != null || openedPlaylistId != null || (tab == 4 && selectedStyle != null)) {
         when {
@@ -127,8 +108,8 @@ fun MysticaMusicApp() {
 
     val filteredTracks = remember(allTracks, hasFolderFilter, allowedFolders) { if (!hasFolderFilter) allTracks else allTracks.filter { it.folder in allowedFolders } }
     val allFolderStats = remember(allTracks) { allTracks.groupBy { it.folder }.mapValues { it.value.size }.toList().sortedByDescending { it.second } }
-    val sortedTracks = remember(filteredTracks, scores, sortByRating) { if (!sortByRating) filteredTracks else filteredTracks.sortedByDescending { scores[it.id] ?: 0 } }
-    val visibleTracks = remember(sortedTracks, searchQuery) { if (searchQuery.isBlank()) sortedTracks else sortedTracks.filter { it.title.contains(searchQuery, true) || it.artist.contains(searchQuery, true) } }
+    val myTopTracks = remember(filteredTracks, scores) { filteredTracks.filter { (scores[it.id] ?: 0) > 0 }.sortedByDescending { scores[it.id] ?: 0 }.take(500) }
+    val visibleTracks = remember(filteredTracks, searchQuery) { if (searchQuery.isBlank()) filteredTracks else filteredTracks.filter { it.title.contains(searchQuery, true) || it.artist.contains(searchQuery, true) } }
 
     if (fullPlayerOpen && engine.currentTrack != null) {
         val cur = engine.currentTrack!!
@@ -145,13 +126,12 @@ fun MysticaMusicApp() {
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
                 )
             } else {
-                val barTitle = openedFolder ?: playlists.firstOrNull { it.id == openedPlaylistId }?.name ?: if (tab == 4 && selectedStyle != null) selectedStyle!! else "Mystica Music"
+                val barTitle = openedFolder ?: if (openedPlaylistId == MY_TOP_ID) "Мой Топ (до 500)" else playlists.firstOrNull { it.id == openedPlaylistId }?.name ?: if (tab == 4 && selectedStyle != null) selectedStyle!! else "Mystica Music"
                 val hasBack = openedFolder != null || openedPlaylistId != null || (tab == 4 && selectedStyle != null)
                 TopAppBar(
                     title = { Text(barTitle, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                     navigationIcon = { if (hasBack) IconButton({ when { openedFolder != null -> openedFolder = null; openedPlaylistId != null -> openedPlaylistId = null; else -> { selectedStyle = null; radioStations = emptyList() } } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
                     actions = {
-                        if (tab == 0 && openedFolder == null) IconButton({ sortByRating = !sortByRating }) { Icon(Icons.Outlined.TrendingUp, null, tint = if (sortByRating) GreenAccent else Color(0xFF6B7280)) }
                         if (tab in 0..3) IconButton({ showSearch = true }) { Icon(Icons.Outlined.Search, null) }
                         IconButton({ showFolderSettings = true }) { Icon(Icons.Outlined.FolderSpecial, null, tint = if (hasFolderFilter) GreenAccent else Color(0xFF374151)) }
                     },
@@ -164,7 +144,7 @@ fun MysticaMusicApp() {
                 MiniPlayerBar(engine, engine.currentTrack?.id in favIds, { engine.currentTrack?.let { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() } }, { fullPlayerOpen = true })
                 HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFE5E7EB))
                 NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                    listOf(Triple(0, "Треки", Icons.Outlined.MusicNote), Triple(1, "Папки", Icons.Outlined.Folder), Triple(2, "Плейлисты", Icons.Outlined.QueueMusic), Triple(3, "Избранное", Icons.Outlined.FavoriteBorder), Triple(4, "Радио", Icons.Outlined.Radio)).forEach { (idx, label, icon) ->
+                    listOf(Triple(0, "Плейлисты", Icons.Outlined.QueueMusic), Triple(1, "Треки", Icons.Outlined.MusicNote), Triple(2, "Папки", Icons.Outlined.Folder), Triple(3, "Избранное", Icons.Outlined.FavoriteBorder), Triple(4, "Радио", Icons.Outlined.Radio)).forEach { (idx, label, icon) ->
                         NavigationBarItem(selected = tab == idx, onClick = { tab = idx; openedFolder = null; openedPlaylistId = null }, icon = { Icon(icon, null) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, selectedTextColor = GreenDark, indicatorColor = GreenSoft))
                     }
                 }
@@ -179,8 +159,9 @@ fun MysticaMusicApp() {
                     Button({ permLauncher.launch(perm) }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) { Text("Разрешить", color = Color.White) }
                 }
             } else when (tab) {
-                0 -> TrackListView(visibleTracks, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
-                1 -> if (openedFolder == null) {
+                0 -> PlaylistsTabView(playlists, allTracks, myTopTracks, openedPlaylistId, engine, scores, favIds, { openedPlaylistId = it }, { showNewPlaylistDialog = true }, { playlists = playlistStore.delete(it) }, { plId, trId -> playlists = playlistStore.removeTrack(plId, trId) }, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
+                1 -> TrackListView(visibleTracks, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
+                2 -> if (openedFolder == null) {
                     val folders = filteredTracks.groupBy { it.folder }.toList().sortedByDescending { it.second.size }
                     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(folders) { (fName, fTracks) ->
@@ -193,25 +174,6 @@ fun MysticaMusicApp() {
                         }
                     }
                 } else TrackListView(filteredTracks.filter { it.folder == openedFolder }, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
-                2 -> {
-                    val activePl = playlists.firstOrNull { it.id == openedPlaylistId }
-                    if (activePl == null) {
-                        LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            item { Button({ showNewPlaylistDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Filled.Add, null, tint = Color.White); Spacer(Modifier.width(6.dp)); Text("Создать плейлист", color = Color.White, fontWeight = FontWeight.SemiBold) } }
-                            items(playlists) { pl ->
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFF9FAFB)).clickable { openedPlaylistId = pl.id }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(44.dp).background(GreenSoft, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.QueueMusic, null, tint = GreenDark) }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) { Text(pl.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp); Text("${pl.trackIds.size} треков", fontSize = 12.sp, color = Color(0xFF6B7280)) }
-                                    IconButton({ playlists = playlistStore.delete(pl.id) }) { Icon(Icons.Outlined.Delete, null, tint = Color(0xFF9CA3AF)) }
-                                }
-                            }
-                        }
-                    } else {
-                        val map = allTracks.associateBy { it.id }
-                        TrackListView(activePl.trackIds.mapNotNull { map[it] }, engine, scores, favIds, { favIds = favStore.toggle(it) }, null) { playlists = playlistStore.removeTrack(activePl.id, it.id) }
-                    }
-                }
                 3 -> TrackListView(filteredTracks.filter { it.id in favIds } + savedRadios.filter { it.id in favIds }, engine, scores, favIds, { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() }, { trackForPlaylist = it })
                 4 -> RadioTabView(selectedStyle, radioStations, radioLoading, engine, scores, favIds, { loadStyle(it) }, { playRandomRadio() }, { favIds = favStore.toggle(it); savedRadios = favStore.loadSavedRadios() })
             }
@@ -225,6 +187,6 @@ fun MysticaMusicApp() {
     }
     if (trackForPlaylist != null) {
         val target = trackForPlaylist!!
-        AlertDialog(onDismissRequest = { trackForPlaylist = null }, containerColor = Color.White, title = { Text("В плейлист", fontWeight = FontWeight.SemiBold) }, text = { if (playlists.isEmpty()) Text("Сначала создай плейлист во вкладке «Плейлисты».", color = Color(0xFF6B7280)) else Column { playlists.forEach { pl -> TextButton({ playlists = playlistStore.addTrack(pl.id, target.id); trackForPlaylist = null }, Modifier.fillMaxWidth()) { Text(pl.name, color = Color(0xFF111827), modifier = Modifier.fillMaxWidth()) } } } }, confirmButton = { TextButton({ trackForPlaylist = null }) { Text("Закрыть", color = GreenDark) } })
+        AlertDialog(onDismissRequest = { trackForPlaylist = null }, containerColor = Color.White, title = { Text("В плейлист", fontWeight = FontWeight.SemiBold) }, text = { if (playlists.isEmpty()) Text("Сначала создай плейлист.", color = Color(0xFF6B7280)) else Column { playlists.forEach { pl -> TextButton({ playlists = playlistStore.addTrack(pl.id, target.id); trackForPlaylist = null }, Modifier.fillMaxWidth()) { Text(pl.name, color = Color(0xFF111827), modifier = Modifier.fillMaxWidth()) } } } }, confirmButton = { TextButton({ trackForPlaylist = null }) { Text("Закрыть", color = GreenDark) } })
     }
 }
