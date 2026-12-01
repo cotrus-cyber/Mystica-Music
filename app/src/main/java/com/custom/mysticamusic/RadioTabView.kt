@@ -169,7 +169,10 @@ fun TrackListView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    Modifier.weight(1f).clickable { engine.playList(tracks, index) }.padding(vertical = 2.dp),
+                    Modifier.weight(1f).clickable {
+                        if (track.isRadio) engine.playList(listOf(track), 0)
+                        else engine.playList(tracks, index)
+                    }.padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TrackArt(track, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
