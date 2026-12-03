@@ -105,7 +105,11 @@ fun MysticaMusicApp() {
     }
     LaunchedEffect(showSearch) { if (showSearch) runCatching { searchFocus.requestFocus() } }
     LaunchedEffect(hasPerm) {
-        if (hasPerm) allTracks = withContext(Dispatchers.IO) { loadAllAudio(ctx) }
+        if (hasPerm) {
+            val loaded = withContext(Dispatchers.IO) { loadAllAudio(ctx) }
+            allTracks = loaded
+            engine.restoreLastSession(loaded)
+        }
         val req = buildList {
             if (!hasPerm) add(audioPerm)
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) add(Manifest.permission.POST_NOTIFICATIONS)
@@ -128,10 +132,13 @@ fun MysticaMusicApp() {
 
     val filteredTracks = remember(allTracks, hasFolderFilter, allowedFolders) { if (!hasFolderFilter) allTracks else allTracks.filter { it.folder in allowedFolders } }
     val allFolderStats = remember(allTracks) { allTracks.groupBy { it.folder }.mapValues { it.value.size }.toList().sortedByDescending { it.second } }
-    
+
     val popularTracks = remember(filteredTracks, scores) { filteredTracks.filter { (scores[it.id] ?: 0) > 0 }.sortedByDescending { scores[it.id] ?: 0 } }
     val unheardTracks = remember(filteredTracks, scores, lastPlayedMap) {
         filteredTracks.filter { (scores[it.id] ?: 0) > 0 }.sortedBy { lastPlayedMap[it.id] ?: 0L }
+    }
+    val neverPlayedTracks = remember(filteredTracks, scores) {
+        filteredTracks.filter { (scores[it.id] ?: 0) == 0 }
     }
 
     val visibleTracks = remember(filteredTracks, searchQuery) {
@@ -165,6 +172,7 @@ fun MysticaMusicApp() {
                     val barTitle = openedFolder ?: when (openedPlaylistId) {
                         POPULAR_ID -> "Самые популярные"
                         UNHEARD_ID -> "Давно не слышал"
+                        NEVER_PLAYED_ID -> "Ни разу не слушал"
                         else -> playlists.firstOrNull { it.id == openedPlaylistId }?.name ?: if (tab == 4 && selectedStyle != null) selectedStyle!! else "Mystica Music"
                     }
                     val hasBack = openedFolder != null || openedPlaylistId != null || (tab == 4 && selectedStyle != null)
@@ -199,7 +207,7 @@ fun MysticaMusicApp() {
                         Button({ permLauncher.launch(arrayOf(audioPerm)) }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) { Text("Разрешить", color = Color.White) }
                     }
                 } else when (tab) {
-                    0 -> PlaylistsTabView(playlists, allTracks, popularTracks, unheardTracks, openedPlaylistId, engine, scores, favIds, { openedPlaylistId = it }, { showNewPlaylistDialog = true }, { playlists = playlistStore.delete(it) }, { plId, trId -> playlists = playlistStore.removeTrack(plId, trId) }, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
+                    0 -> PlaylistsTabView(playlists, allTracks, popularTracks, unheardTracks, neverPlayedTracks, openedPlaylistId, engine, scores, favIds, { openedPlaylistId = it }, { showNewPlaylistDialog = true }, { playlists = playlistStore.delete(it) }, { plId, trId -> playlists = playlistStore.removeTrack(plId, trId) }, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
                     1 -> TrackListView(visibleTracks, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
                     2 -> if (openedFolder == null) {
                         val folders = filteredTracks.groupBy { it.folder }.toList().sortedByDescending { it.second.size }
