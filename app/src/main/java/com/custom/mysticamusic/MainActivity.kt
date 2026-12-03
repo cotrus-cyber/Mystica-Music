@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -70,6 +71,9 @@ fun MysticaMusicApp() {
     var hasPerm by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, audioPerm) == PackageManager.PERMISSION_GRANTED) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         hasPerm = res[audioPerm] == true || ContextCompat.checkSelfPermission(ctx, audioPerm) == PackageManager.PERMISSION_GRANTED
+        if (res[Manifest.permission.RECORD_AUDIO] == true || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            engine.initVisualizerIfPermitted()
+        }
     }
 
     var allTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
@@ -112,9 +116,11 @@ fun MysticaMusicApp() {
         }
         val req = buildList {
             if (!hasPerm) add(audioPerm)
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         if (req.isNotEmpty()) permLauncher.launch(req.toTypedArray())
+        else engine.initVisualizerIfPermitted()
     }
 
     fun loadStyle(style: String) { selectedStyle = style; radioLoading = true; scope.launch { radioStations = fetchStationsByStyle(style); radioLoading = false } }
@@ -139,6 +145,25 @@ fun MysticaMusicApp() {
     }
     val neverPlayedTracks = remember(filteredTracks, scores) {
         filteredTracks.filter { (scores[it.id] ?: 0) == 0 }
+    }
+
+    fun playSmartMix() {
+        val partPop = popularTracks.shuffled().take(10)
+        val usedIds = partPop.map { it.id }.toMutableSet()
+        val partUnheard = unheardTracks.filter { it.id !in usedIds }.shuffled().take(10).also { list -> usedIds.addAll(list.map { it.id }) }
+        val partNew = neverPlayedTracks.filter { it.id !in usedIds }.shuffled().take(10).also { list -> usedIds.addAll(list.map { it.id }) }
+        val mix = (partPop + partUnheard + partNew).toMutableList()
+        if (mix.size < 30) {
+            mix.addAll(filteredTracks.filter { it.id !in usedIds }.shuffled().take(30 - mix.size))
+        }
+        val finalMix = mix.shuffled()
+        if (finalMix.isNotEmpty()) {
+            engine.playList(finalMix, 0)
+            fullPlayerOpen = true
+            Toast.makeText(ctx, "Запущен Микс дня (${finalMix.size} треков)", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(ctx, "Нет доступных треков для микса", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val visibleTracks = remember(filteredTracks, searchQuery) {
@@ -207,7 +232,7 @@ fun MysticaMusicApp() {
                         Button({ permLauncher.launch(arrayOf(audioPerm)) }, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)) { Text("Разрешить", color = Color.White) }
                     }
                 } else when (tab) {
-                    0 -> PlaylistsTabView(playlists, allTracks, popularTracks, unheardTracks, neverPlayedTracks, openedPlaylistId, engine, scores, favIds, { openedPlaylistId = it }, { showNewPlaylistDialog = true }, { playlists = playlistStore.delete(it) }, { plId, trId -> playlists = playlistStore.removeTrack(plId, trId) }, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
+                    0 -> PlaylistsTabView(playlists, allTracks, popularTracks, unheardTracks, neverPlayedTracks, openedPlaylistId, engine, scores, favIds, { openedPlaylistId = it }, { playSmartMix() }, { showNewPlaylistDialog = true }, { playlists = playlistStore.delete(it) }, { plId, trId -> playlists = playlistStore.removeTrack(plId, trId) }, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
                     1 -> TrackListView(visibleTracks, engine, scores, favIds, { favIds = favStore.toggle(it) }, { trackForPlaylist = it })
                     2 -> if (openedFolder == null) {
                         val folders = filteredTracks.groupBy { it.folder }.toList().sortedByDescending { it.second.size }
