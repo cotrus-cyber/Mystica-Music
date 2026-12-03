@@ -91,6 +91,7 @@ fun PlaylistsTabView(
     scores: Map<String, Int>,
     favIds: Set<String>,
     onOpenPlaylist: (String) -> Unit,
+    onPlaySmartMix: () -> Unit,
     onCreateClick: () -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onRemoveTrack: (String, String) -> Unit,
@@ -114,6 +115,18 @@ fun PlaylistsTabView(
         TrackListView(neverPlayedTracks, engine, scores, favIds, onToggleFav, onAddToPlaylist)
     } else if (activePl == null) {
         LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Button(
+                    onClick = onPlaySmartMix,
+                    colors = ButtonDefaults.buttonColors(containerColor = GreenAccent),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(54.dp)
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, null, tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Микс дня (30 треков)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            }
             item {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(GreenSoft).clickable { onOpenPlaylist(POPULAR_ID) }.padding(14.dp),
@@ -164,9 +177,9 @@ fun PlaylistsTabView(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = onCreateClick, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                        Icon(Icons.Filled.Add, null, tint = Color.White); Spacer(Modifier.width(6.dp))
-                        Text("Создать плейлист", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Button(onClick = onCreateClick, colors = ButtonDefaults.buttonColors(containerColor = GreenSoft), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(46.dp)) {
+                        Icon(Icons.Filled.Add, null, tint = GreenDark); Spacer(Modifier.width(6.dp))
+                        Text("Создать плейлист", color = GreenDark, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(onClick = {
