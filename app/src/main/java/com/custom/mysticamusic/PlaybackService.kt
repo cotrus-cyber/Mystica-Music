@@ -57,7 +57,11 @@ class PlaybackService : MediaSessionService() {
     }
 }
 
-class PlayerEngine(ctx: Context, private val ratingStore: RatingStore) {
+class PlayerEngine(
+    ctx: Context,
+    private val ratingStore: RatingStore,
+    private val lastPlayedStore: LastPlayedStore
+) {
     private var controller: MediaController? = null
     private var queue: List<AudioTrack> = emptyList()
     private var lastCountedId: String? = null
@@ -96,7 +100,12 @@ class PlayerEngine(ctx: Context, private val ratingStore: RatingStore) {
         currentTrack = tracks[safeIdx]
         lastCountedId = null
         val items = tracks.map { t ->
-            val meta = MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album).setArtworkUri(t.artUri).build()
+            val meta = MediaMetadata.Builder()
+                .setTitle(t.title)
+                .setArtist(t.artist)
+                .setAlbumTitle(t.album)
+                .setArtworkUri(t.artUri)
+                .build()
             MediaItem.Builder().setMediaId(t.id).setUri(t.uri).setMediaMetadata(meta).build()
         }
         ctrl.setMediaItems(items, safeIdx, 0L)
@@ -129,6 +138,7 @@ class PlayerEngine(ctx: Context, private val ratingStore: RatingStore) {
         if (cur != null && !cur.isRadio && isPlaying && positionMs >= 10_000L && lastCountedId != cur.id) {
             lastCountedId = cur.id
             ratingStore.increment(cur.id)
+            lastPlayedStore.update(cur.id)
             ratingBumpTrigger++
         }
     }
