@@ -87,6 +87,7 @@ class PlayerEngine(
     private var visualizer: Visualizer? = null
     private var queue: List<AudioTrack> = emptyList()
     private var lastCountedId: String? = null
+    private var lastCountedTimestamp: Long = 0L
     private var lastSavedPosMs: Long = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val resumePrefs = ctx.getSharedPreferences("mystica_resume", Context.MODE_PRIVATE)
@@ -120,12 +121,17 @@ class PlayerEngine(
                     }
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    // Игнорируем техническое обновление обложки, чтобы не сбрасывать счётчик
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
                     val idx = ctrl.currentMediaItemIndex
                     if (idx in queue.indices) {
-                        currentTrack = queue[idx]
-                        lastCountedId = null
+                        val nextTrack = queue[idx]
+                        if (currentTrack?.id != nextTrack.id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                            lastCountedId = null
+                        }
+                        currentTrack = nextTrack
                         saveResumeState()
-                        pushArtworkToSession(queue[idx], idx)
+                        pushArtworkToSession(nextTrack, idx)
                     }
                 }
                 override fun onRepeatModeChanged(mode: Int) { repeatMode = mode }
@@ -158,7 +164,6 @@ class PlayerEngine(
                                 val re = fft[idx].toFloat()
                                 val im = fft[idx + 1].toFloat()
                                 val mag = hypot(re, im)
-                                // Усиливаем низкие и средние частоты для красивого отклика
                                 val boost = 1f + (i / 28f) * 0.8f
                                 bands[i] = ((mag * boost) / 48f).coerceIn(0.12f, 1.0f)
                             } else {
@@ -209,6 +214,7 @@ class PlayerEngine(
         if (ctrl.isPlaying) return
         queue = tracks
         currentTrack = tracks[startIndex]
+        lastCountedId = tracks[startIndex].id
         positionMs = startPosMs
         durationMs = tracks[startIndex].durationMs
         val items = tracks.map { t ->
@@ -319,8 +325,11 @@ class PlayerEngine(
                 lastSavedPosMs = positionMs
                 saveResumeState()
             }
-            if (positionMs >= 10_000L && lastCountedId != cur.id) {
+            val now = System.currentTimeMillis()
+            // Засчитываем строго 1 раз за прослушивание и не чаще одного раза в 25 секунд
+            if (positionMs in 10_000L..25_000L && lastCountedId != cur.id && (now - lastCountedTimestamp) > 25_000L) {
                 lastCountedId = cur.id
+                lastCountedTimestamp = now
                 ratingStore.increment(cur.id)
                 lastPlayedStore.update(cur.id)
                 ratingBumpTrigger++
