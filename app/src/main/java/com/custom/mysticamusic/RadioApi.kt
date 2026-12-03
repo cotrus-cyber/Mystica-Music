@@ -17,21 +17,22 @@ val RADIO_STYLES = listOf(
 private val API_MIRRORS = listOf(
     "https://de1.api.radio-browser.info",
     "https://nl1.api.radio-browser.info",
-    "https://at1.api.radio-browser.info"
+    "https://at1.api.radio-browser.info",
+    "https://fr1.api.radio-browser.info"
 )
 
 suspend fun fetchStationsByStyle(style: String): List<AudioTrack> = withContext(Dispatchers.IO) {
     val encoded = URLEncoder.encode(style.trim().lowercase(), "UTF-8")
-    val path = "/json/stations/bytag/$encoded?limit=100&order=random&hidebroken=true"
+    val path = "/json/stations/bytag/$encoded?limit=100&order=random&lastcheckok=1&hidebroken=true"
     parseStationsJson(fetchFromMirrors(path))
 }
 
 suspend fun fetchRandomRadio(style: String? = null): AudioTrack? = withContext(Dispatchers.IO) {
     val path = if (style.isNullOrBlank()) {
-        "/json/stations/random?limit=1"
+        "/json/stations/search?limit=35&order=random&lastcheckok=1&hidebroken=true"
     } else {
         val encoded = URLEncoder.encode(style.trim().lowercase(), "UTF-8")
-        "/json/stations/bytag/$encoded?limit=50&order=random&hidebroken=true"
+        "/json/stations/bytag/$encoded?limit=50&order=random&lastcheckok=1&hidebroken=true"
     }
     parseStationsJson(fetchFromMirrors(path)).randomOrNull()
 }
@@ -59,7 +60,7 @@ private fun parseStationsJson(raw: String): List<AudioTrack> {
         if (o.optInt("lastcheckok", 1) != 1) continue
         val resolved = o.optString("url_resolved").ifBlank { o.optString("url") }.trim()
         val low = resolved.lowercase()
-        if (resolved.isBlank() || low.endsWith(".m3u") || low.endsWith(".m3u8") || low.endsWith(".pls")) continue
+        if (resolved.isBlank() || !low.startsWith("http") || low.endsWith(".m3u") || low.endsWith(".m3u8") || low.endsWith(".pls")) continue
         val uuid = o.optString("stationuuid").ifBlank { resolved.hashCode().toString() }
         val name = o.optString("name").trim().ifBlank { "Radio Station" }
         val country = o.optString("country").trim()
