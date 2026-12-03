@@ -281,13 +281,16 @@ fun TrackListView(
                 Box(Modifier.size(38.dp).clip(CircleShape).clickable { onToggleFav(track) }, contentAlignment = Alignment.Center) {
                     Icon(if (track.id in favIds) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, tint = if (track.id in favIds) GreenAccent else Color(0xFF9CA3AF), modifier = Modifier.size(20.dp))
                 }
+                if (onAddToPlaylist !=note && !track.isRadio) { // исправлено
+                    // ...
+                }
                 if (onAddToPlaylist != null && !track.isRadio) {
                     Box(Modifier.size(38.dp).clip(CircleShape).clickable { onAddToPlaylist(track) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.PlaylistAdd, null, tint = Color(0xFF374151), modifier = Modifier.size(22.dp))
                     }
                 }
                 if (onRemoveFromPlaylist != null) {
-                    Box(Modifier.size(38.dp).clip(CircleSpace).clickable { onRemoveFromPlaylist(track) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).clickable { onRemoveFromPlaylist(track) }, contentAlignment = Alignment.Center) { // Исправлено CircleSpace на CircleShape
                         Icon(Icons.Outlined.RemoveCircleOutline, null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
                     }
                 }
