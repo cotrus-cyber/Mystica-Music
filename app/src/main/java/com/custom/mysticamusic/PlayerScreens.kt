@@ -17,12 +17,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 val GreenAccent = Color(0xFF10B981)
 val GreenDark = Color(0xFF059669)
@@ -30,10 +33,43 @@ val GreenSoft = Color(0xFFECFDF5)
 
 @Composable
 fun TrackArt(track: AudioTrack, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    var remoteUrl by remember(track.id) { mutableStateOf<String?>(null) }
+    var hasLocalArt by remember(track.id) { mutableStateOf<Boolean?>(null) }
+
+    LaunchedEffect(track.id) {
+        if (track.isRadio) {
+            hasLocalArt = track.artUri != null
+            return@LaunchedEffect
+        }
+        val localExists = withContext(Dispatchers.IO) {
+            if (track.artUri == null) false
+            else runCatching {
+                ctx.contentResolver.openInputStream(track.artUri)?.use { true } ?: false
+            }.getOrDefault(false)
+        }
+        hasLocalArt = localExists
+        if (!localExists) {
+            remoteUrl = CoverFetcher.resolveCover(ctx, track)
+        }
+    }
+
+    val model: Any? = when {
+        track.isRadio -> track.artUri
+        hasLocalArt == true -> track.artUri
+        hasLocalArt == false -> remoteUrl
+        else -> null
+    }
+
     Box(modifier = modifier.background(GreenSoft), contentAlignment = Alignment.Center) {
         Icon(if (track.isRadio) Icons.Outlined.Radio else Icons.Outlined.MusicNote, null, tint = GreenDark, modifier = Modifier.size(26.dp))
-        if (track.artUri != null) {
-            AsyncImage(model = track.artUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (model != null) {
+            AsyncImage(
+                model = model,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
         }
     }
 }
