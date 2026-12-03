@@ -22,16 +22,16 @@ private val API_MIRRORS = listOf(
 
 suspend fun fetchStationsByStyle(style: String): List<AudioTrack> = withContext(Dispatchers.IO) {
     val encoded = URLEncoder.encode(style.trim().lowercase(), "UTF-8")
-    val path = "/json/stations/bytag/$encoded?limit=60&order=votes&reverse=true&hidebroken=true"
+    val path = "/json/stations/bytag/$encoded?limit=100&order=random&hidebroken=true"
     parseStationsJson(fetchFromMirrors(path))
 }
 
 suspend fun fetchRandomRadio(style: String? = null): AudioTrack? = withContext(Dispatchers.IO) {
     val path = if (style.isNullOrBlank()) {
-        "/json/stations/search?limit=80&order=clickcount&reverse=true&hidebroken=true&lastcheckok=1"
+        "/json/stations/random?limit=1"
     } else {
         val encoded = URLEncoder.encode(style.trim().lowercase(), "UTF-8")
-        "/json/stations/bytag/$encoded?limit=60&order=votes&reverse=true&hidebroken=true&lastcheckok=1"
+        "/json/stations/bytag/$encoded?limit=50&order=random&hidebroken=true"
     }
     parseStationsJson(fetchFromMirrors(path)).randomOrNull()
 }
