@@ -2,7 +2,11 @@
 
 package com.custom.mysticamusic
 
+import android.content.Context
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,6 +33,50 @@ import androidx.compose.ui.unit.sp
 const val POPULAR_ID = "smart_popular"
 const val UNHEARD_ID = "smart_unheard"
 
+fun importBackupFromJsonUri(ctx: Context, uri: Uri): Boolean {
+    return runCatching {
+        val jsonStr = ctx.contentResolver.openInputStream(uri)?.bufferedReader().use { it?.readText() } ?: return false
+        val root = org.json.JSONObject(jsonStr)
+        val ratings = root.optJSONObject("ratings")
+        val lastPlayed = root.optJSONObject("last_played")
+        val favs = root.optJSONArray("favs")
+        val playlists = root.optJSONArray("playlists")
+
+        val rPrefs = ctx.getSharedPreferences("mystica_ratings", Context.MODE_PRIVATE)
+        rPrefs.edit().clear().apply()
+        ratings?.keys()?.forEach { k -> rPrefs.edit().putInt(k, ratings.getInt(k)).apply() }
+
+        val lpPrefs = ctx.getSharedPreferences("mystica_last_played", Context.MODE_PRIVATE)
+        lpPrefs.edit().clear().apply()
+        lastPlayed?.keys()?.forEach { k -> lpPrefs.edit().putLong(k, lastPlayed.getLong(k)).apply() }
+
+        val fPrefs = ctx.getSharedPreferences("mystica_favs", Context.MODE_PRIVATE)
+        val favSet = mutableSetOf<String>()
+        if (favs != null) {
+            for (i in 0 until favs.length()) favSet.add(favs.getString(i))
+        }
+        fPrefs.edit().putStringSet("fav_ids", favSet).apply()
+
+        if (playlists != null) {
+            val plList = mutableListOf<UserPlaylist>()
+            for (i in 0 until playlists.length()) {
+                val obj = playlists.getJSONObject(i)
+                val id = obj.optString("id")
+                val name = obj.optString("name")
+                val tArr = obj.optJSONArray("tracks")
+                val tIds = mutableListOf<String>()
+                if (tArr != null) {
+                    for (j in 0 until tArr.length()) tIds.add(tArr.getString(j))
+                }
+                if (id.isNotBlank()) plList.add(UserPlaylist(id, name, tIds))
+            }
+            val raw = plList.joinToString("\n") { "${it.id}:::${it.name}:::${it.trackIds.joinToString(",")}" }
+            ctx.getSharedPreferences("mystica_playlists", Context.MODE_PRIVATE).edit().putString("data", raw).apply()
+        }
+        true
+    }.getOrDefault(false)
+}
+
 @Composable
 fun PlaylistsTabView(
     playlists: List<UserPlaylist>,
@@ -47,6 +95,13 @@ fun PlaylistsTabView(
     onAddToPlaylist: (AudioTrack) -> Unit
 ) {
     val ctx = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val success = importBackupFromJsonUri(ctx, uri)
+            Toast.makeText(ctx, if (success) "Бэкап успешно восстановлен! Перезапустите приложение." else "Ошибка чтения файла", Toast.LENGTH_LONG).show()
+        }
+    }
+
     val activePl = playlists.firstOrNull { it.id == openedPlaylistId }
     if (openedPlaylistId == POPULAR_ID) {
         TrackListView(popularTracks, engine, scores, favIds, onToggleFav, onAddToPlaylist)
@@ -87,18 +142,27 @@ fun PlaylistsTabView(
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = onCreateClick, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(48.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onCreateClick, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
                         Icon(Icons.Filled.Add, null, tint = Color.White); Spacer(Modifier.width(6.dp))
-                        Text("Создать плейлист", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Создать плейлист", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     }
-                    Button(onClick = {
-                        val ok = exportBackupToJson(ctx)
-                        Toast.makeText(ctx, if (ok) "Бэкап сохранён в Downloads" else "Ошибка сохранения", Toast.LENGTH_SHORT).show()
-                    }, colors = ButtonDefaults.buttonColors(containerColor = GreenSoft), shape = RoundedCornerShape(12.dp), modifier = Modifier.height(48.dp)) {
-                        Icon(Icons.Outlined.Download, null, tint = GreenDark)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Бэкап", color = GreenDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = {
+                            val ok = exportBackupToJson(ctx)
+                            Toast.makeText(ctx, if (ok) "Бэкап сохранён в Downloads" else "Ошибка сохранения", Toast.LENGTH_SHORT).show()
+                        }, colors = ButtonDefaults.buttonColors(containerColor = GreenSoft), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
+                            Icon(Icons.Outlined.Download, null, tint = GreenDark, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Экспорт", color = GreenDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                        Button(onClick = {
+                            launcher.launch("application/json")
+                        }, colors = ButtonDefaults.buttonColors(containerColor = GreenSoft), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
+                            Icon(Icons.Outlined.Upload, null, tint = GreenDark, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Импорт", color = GreenDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -223,7 +287,7 @@ fun TrackListView(
                     }
                 }
                 if (onRemoveFromPlaylist != null) {
-                    Box(Modifier.size(38.dp).clip(CircleShape).clickable { onRemoveFromPlaylist(track) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(38.dp).clip(CircleSpace).clickable { onRemoveFromPlaylist(track) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.RemoveCircleOutline, null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
                     }
                 }
