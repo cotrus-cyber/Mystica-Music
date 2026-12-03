@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.audiofx.Visualizer
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.net.URL
+import kotlin.math.hypot
 
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
@@ -56,8 +59,13 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val extras = Bundle().apply {
+            putInt("audio_session_id", player.audioSessionId)
+        }
+
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(openIntent)
+            .setSessionExtras(extras)
             .build()
     }
 
@@ -76,6 +84,7 @@ class PlayerEngine(
     private val lastPlayedStore: LastPlayedStore
 ) {
     private var controller: MediaController? = null
+    private var visualizer: Visualizer? = null
     private var queue: List<AudioTrack> = emptyList()
     private var lastCountedId: String? = null
     private var lastSavedPosMs: Long = 0L
@@ -89,6 +98,8 @@ class PlayerEngine(
     var shuffleEnabled by mutableStateOf(false)
     var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     var ratingBumpTrigger by mutableIntStateOf(0)
+    var waveBands by mutableStateOf(List(28) { 0.12f })
+    var hasRealAudioData by mutableStateOf(false)
 
     init {
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
@@ -96,10 +107,17 @@ class PlayerEngine(
         future.addListener({
             val ctrl = runCatching { future.get() }.getOrNull() ?: return@addListener
             controller = ctrl
+            val sessionId = ctrl.sessionExtras.getInt("audio_session_id", 0)
+            if (sessionId > 0) setupVisualizer(sessionId)
+
             ctrl.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
-                    if (!playing) saveResumeState()
+                    runCatching { visualizer?.enabled = playing }
+                    if (!playing) {
+                        saveResumeState()
+                        waveBands = List(28) { 0.12f }
+                    }
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     val idx = ctrl.currentMediaItemIndex
@@ -114,6 +132,46 @@ class PlayerEngine(
                 override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
             })
         }, MoreExecutors.directExecutor())
+    }
+
+    fun initVisualizerIfPermitted() {
+        val sessionId = controller?.sessionExtras?.getInt("audio_session_id", 0) ?: 0
+        if (sessionId > 0 && visualizer == null) {
+            setupVisualizer(sessionId)
+        }
+    }
+
+    private fun setupVisualizer(audioSessionId: Int) {
+        runCatching {
+            visualizer?.release()
+            val vis = Visualizer(audioSessionId).apply {
+                captureSize = Visualizer.getCaptureSizeRange()[0].coerceAtLeast(128)
+                setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                    override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
+                    override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
+                        if (fft == null || fft.size < 60) return
+                        hasRealAudioData = true
+                        val bands = FloatArray(28)
+                        for (i in 0 until 28) {
+                            val idx = (i + 1) * 2
+                            if (idx + 1 < fft.size) {
+                                val re = fft[idx].toFloat()
+                                val im = fft[idx + 1].toFloat()
+                                val mag = hypot(re, im)
+                                // Усиливаем низкие и средние частоты для красивого отклика
+                                val boost = 1f + (i / 28f) * 0.8f
+                                bands[i] = ((mag * boost) / 48f).coerceIn(0.12f, 1.0f)
+                            } else {
+                                bands[i] = 0.12f
+                            }
+                        }
+                        waveBands = bands.toList()
+                    }
+                }, Visualizer.getMaxCaptureRate() / 2, false, true)
+                enabled = isPlaying
+            }
+            visualizer = vis
+        }
     }
 
     private fun saveResumeState() {
@@ -134,7 +192,6 @@ class PlayerEngine(
 
         val ctrl = controller
         if (ctrl == null) {
-            // Если контроллер ещё подключается — выставим UI сразу, а плеер подготовим чуть позже
             currentTrack = allTracks[idx]
             positionMs = savedPos
             durationMs = allTracks[idx].durationMs
@@ -271,5 +328,11 @@ class PlayerEngine(
         }
     }
 
-    fun release() { saveResumeState(); controller?.release(); controller = null }
+    fun release() {
+        saveResumeState()
+        runCatching { visualizer?.release() }
+        visualizer = null
+        controller?.release()
+        controller = null
+    }
 }
