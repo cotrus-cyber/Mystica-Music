@@ -2,6 +2,7 @@
 
 package com.custom.mysticamusic
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,18 +20,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val MY_TOP_ID = "smart_my_top_500"
+const val POPULAR_ID = "smart_popular"
+const val UNHEARD_ID = "smart_unheard"
 
 @Composable
 fun PlaylistsTabView(
     playlists: List<UserPlaylist>,
     allTracks: List<AudioTrack>,
-    myTopTracks: List<AudioTrack>,
+    popularTracks: List<AudioTrack>,
+    unheardTracks: List<AudioTrack>,
     openedPlaylistId: String?,
     engine: PlayerEngine,
     scores: Map<String, Int>,
@@ -42,14 +46,17 @@ fun PlaylistsTabView(
     onToggleFav: (AudioTrack) -> Unit,
     onAddToPlaylist: (AudioTrack) -> Unit
 ) {
+    val ctx = LocalContext.current
     val activePl = playlists.firstOrNull { it.id == openedPlaylistId }
-    if (openedPlaylistId == MY_TOP_ID) {
-        TrackListView(myTopTracks, engine, scores, favIds, onToggleFav, onAddToPlaylist)
+    if (openedPlaylistId == POPULAR_ID) {
+        TrackListView(popularTracks, engine, scores, favIds, onToggleFav, onAddToPlaylist)
+    } else if (openedPlaylistId == UNHEARD_ID) {
+        TrackListView(unheardTracks, engine, scores, favIds, onToggleFav, onAddToPlaylist)
     } else if (activePl == null) {
         LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(GreenSoft).clickable { onOpenPlaylist(MY_TOP_ID) }.padding(14.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(GreenSoft).clickable { onOpenPlaylist(POPULAR_ID) }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(44.dp).background(GreenAccent, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
@@ -57,16 +64,42 @@ fun PlaylistsTabView(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Мой Топ", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GreenDark)
-                        Text("${myTopTracks.size} из 500 треков · авто-рейтинг", fontSize = 12.sp, color = GreenDark.copy(alpha = 0.8f))
+                        Text("Самые популярные", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GreenDark)
+                        Text("${popularTracks.size} треков · без лимита", fontSize = 12.sp, color = GreenDark.copy(alpha = 0.8f))
                     }
                     Icon(Icons.Filled.ChevronRight, null, tint = GreenDark)
                 }
             }
             item {
-                Button(onClick = onCreateClick, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                    Icon(Icons.Filled.Add, null, tint = Color.White); Spacer(Modifier.width(6.dp))
-                    Text("Создать плейлист", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFF0FDF4)).clickable { onOpenPlaylist(UNHEARD_ID) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(44.dp).background(Color(0xFF10B981), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.History, null, tint = Color.White)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Давно не слышал", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GreenDark)
+                        Text("${unheardTracks.size} треков · редкие прослушивания", fontSize = 12.sp, color = GreenDark.copy(alpha = 0.8f))
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = GreenDark)
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onCreateClick, colors = ButtonDefaults.buttonColors(containerColor = GreenAccent), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(48.dp)) {
+                        Icon(Icons.Filled.Add, null, tint = Color.White); Spacer(Modifier.width(6.dp))
+                        Text("Создать плейлист", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    Button(onClick = {
+                        val ok = exportBackupToJson(ctx)
+                        Toast.makeText(ctx, if (ok) "Бэкап сохранён в Downloads" else "Ошибка сохранения", Toast.LENGTH_SHORT).show()
+                    }, colors = ButtonDefaults.buttonColors(containerColor = GreenSoft), shape = RoundedCornerShape(12.dp), modifier = Modifier.height(48.dp)) {
+                        Icon(Icons.Outlined.Download, null, tint = GreenDark)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Бэкап", color = GreenDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
                 }
             }
             items(playlists) { pl ->
@@ -121,11 +154,7 @@ fun RadioTabView(
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RADIO_STYLES.forEach { st ->
-                        Surface(
-                            onClick = { onSelectStyle(st) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = GreenSoft
-                        ) {
+                        Surface(onClick = { onSelectStyle(st) }, shape = RoundedCornerShape(12.dp), color = GreenSoft) {
                             Text(st, color = GreenDark, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                         }
                     }
