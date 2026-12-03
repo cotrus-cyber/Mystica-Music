@@ -33,6 +33,7 @@ import org.json.JSONObject
 
 const val POPULAR_ID = "smart_popular"
 const val UNHEARD_ID = "smart_unheard"
+const val NEVER_PLAYED_ID = "smart_never_played"
 
 fun importBackupFromJsonUri(ctx: Context, uri: Uri): Boolean {
     return runCatching {
@@ -84,6 +85,7 @@ fun PlaylistsTabView(
     allTracks: List<AudioTrack>,
     popularTracks: List<AudioTrack>,
     unheardTracks: List<AudioTrack>,
+    neverPlayedTracks: List<AudioTrack>,
     openedPlaylistId: String?,
     engine: PlayerEngine,
     scores: Map<String, Int>,
@@ -108,6 +110,8 @@ fun PlaylistsTabView(
         TrackListView(popularTracks, engine, scores, favIds, onToggleFav, onAddToPlaylist)
     } else if (openedPlaylistId == UNHEARD_ID) {
         TrackListView(unheardTracks, engine, scores, favIds, onToggleFav, onAddToPlaylist)
+    } else if (openedPlaylistId == NEVER_PLAYED_ID) {
+        TrackListView(neverPlayedTracks, engine, scores, favIds, onToggleFav, onAddToPlaylist)
     } else if (activePl == null) {
         LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -138,6 +142,22 @@ fun PlaylistsTabView(
                     Column(Modifier.weight(1f)) {
                         Text("Давно не слышал", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GreenDark)
                         Text("${unheardTracks.size} треков · редкие прослушивания", fontSize = 12.sp, color = GreenDark.copy(alpha = 0.8f))
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = GreenDark)
+                }
+            }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFF0FDF4)).clickable { onOpenPlaylist(NEVER_PLAYED_ID) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(44.dp).background(Color(0xFF059669), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.NewReleases, null, tint = Color.White)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Ни разу не слушал", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GreenDark)
+                        Text("${neverPlayedTracks.size} треков · ждут первого запуска", fontSize = 12.sp, color = GreenDark.copy(alpha = 0.8f))
                     }
                     Icon(Icons.Filled.ChevronRight, null, tint = GreenDark)
                 }
