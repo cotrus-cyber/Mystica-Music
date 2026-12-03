@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONObject
 
 const val POPULAR_ID = "smart_popular"
 const val UNHEARD_ID = "smart_unheard"
@@ -36,7 +37,7 @@ const val UNHEARD_ID = "smart_unheard"
 fun importBackupFromJsonUri(ctx: Context, uri: Uri): Boolean {
     return runCatching {
         val jsonStr = ctx.contentResolver.openInputStream(uri)?.bufferedReader().use { it?.readText() } ?: return false
-        val root = org.json.JSONObject(jsonStr)
+        val root = JSONObject(jsonStr)
         val ratings = root.optJSONObject("ratings")
         val lastPlayed = root.optJSONObject("last_played")
         val favs = root.optJSONArray("favs")
@@ -98,7 +99,7 @@ fun PlaylistsTabView(
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val success = importBackupFromJsonUri(ctx, uri)
-            Toast.makeText(ctx, if (success) "Бэкап успешно восстановлен! Перезапустите приложение." else "Ошибка чтения файла", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, if (success) "Бэкап восстановлен! Перезапусти плеер." else "Ошибка чтения файла", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -281,16 +282,13 @@ fun TrackListView(
                 Box(Modifier.size(38.dp).clip(CircleShape).clickable { onToggleFav(track) }, contentAlignment = Alignment.Center) {
                     Icon(if (track.id in favIds) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, tint = if (track.id in favIds) GreenAccent else Color(0xFF9CA3AF), modifier = Modifier.size(20.dp))
                 }
-                if (onAddToPlaylist !=note && !track.isRadio) { // исправлено
-                    // ...
-                }
                 if (onAddToPlaylist != null && !track.isRadio) {
                     Box(Modifier.size(38.dp).clip(CircleShape).clickable { onAddToPlaylist(track) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.PlaylistAdd, null, tint = Color(0xFF374151), modifier = Modifier.size(22.dp))
                     }
                 }
                 if (onRemoveFromPlaylist != null) {
-                    Box(Modifier.size(38.dp).clip(CircleShape).clickable { onRemoveFromPlaylist(track) }, contentAlignment = Alignment.Center) { // Исправлено CircleSpace на CircleShape
+                    Box(Modifier.size(38.dp).clip(CircleShape).clickable { onRemoveFromPlaylist(track) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.RemoveCircleOutline, null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
                     }
                 }
