@@ -5,6 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -65,13 +70,13 @@ class PlayerEngine(
     private var queue: List<AudioTrack> = emptyList()
     private var lastCountedId: String? = null
 
-    var currentTrack by androidx.compose.runtime.mutableStateOf<AudioTrack?>(null)
-    var isPlaying by androidx.compose.runtime.mutableStateOf(false)
-    var positionMs by androidx.compose.runtime.mutableLongStateOf(0L)
-    var durationMs by androidx.compose.runtime.mutableLongStateOf(0L)
-    var shuffleEnabled by androidx.compose.runtime.mutableStateOf(false)
-    var repeatMode by androidx.compose.runtime.mutableIntStateOf(Player.REPEAT_MODE_OFF)
-    var ratingBumpTrigger by androidx.compose.runtime.mutableIntStateOf(0)
+    var currentTrack by mutableStateOf<AudioTrack?>(null)
+    var isPlaying by mutableStateOf(false)
+    var positionMs by mutableLongStateOf(0L)
+    var durationMs by mutableLongStateOf(0L)
+    var shuffleEnabled by mutableStateOf(false)
+    var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
+    var ratingBumpTrigger by mutableIntStateOf(0)
 
     init {
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
