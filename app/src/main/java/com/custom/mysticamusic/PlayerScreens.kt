@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,6 +34,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
+import kotlin.math.sin
 
 val GreenAccent = Color(0xFF10B981)
 val GreenDark = Color(0xFF059669)
@@ -71,7 +72,6 @@ suspend fun extractPastelAccentColor(ctx: Context, track: AudioTrack): Color = w
             val r = (px shr 16) and 0xFF
             val g = (px shr 8) and 0xFF
             val b = px and 0xFF
-            // Отсекаем совсем чёрные и чисто белые пиксели, чтобы поймать живой оттенок обложки
             val lum = (r + g + b) / 3
             if (lum in 25..235) {
                 rSum += r
@@ -88,8 +88,58 @@ suspend fun extractPastelAccentColor(ctx: Context, track: AudioTrack): Color = w
         green = (gSum / count) / 255f,
         blue = (bSum / count) / 255f
     )
-    // Делаем оттенок мягким и светлым (78% белого + 22% цвета обложки)
     lerp(Color.White, rawColor, 0.24f)
+}
+
+@Composable
+fun AudioWaveBar(engine: PlayerEngine, modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "waveFallback")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "phase"
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val bands = engine.waveBands
+        for (i in 0 until 28) {
+            val targetRatio = when {
+                !engine.isPlaying -> 0.14f
+                engine.hasRealAudioData && i < bands.size -> bands[i]
+                else -> {
+                    // Плавная органическая волна, если поток без FFT (например, радио)
+                    val envelope = sin((i / 27f) * Math.PI).toFloat()
+                    val ripple = (sin(phase + i * 0.45f) + 1f) * 0.5f
+                    (0.16f + envelope * ripple * 0.78f).coerceIn(0.14f, 1f)
+                }
+            }
+            val animatedHeight by animateFloatAsState(
+                targetValue = targetRatio,
+                animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+                label = "bar_$i"
+            )
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight(animatedHeight)
+                    .clip(CircleShape)
+                    .background(
+                        if (engine.isPlaying) GreenAccent.copy(alpha = 0.45f + animatedHeight * 0.55f)
+                        else GreenDark.copy(alpha = 0.22f)
+                    )
+            )
+        }
+    }
 }
 
 @Composable
@@ -221,7 +271,11 @@ fun FullPlayerScreen(
                     Spacer(Modifier.size(48.dp))
                 }
 
-                TrackArt(track = track, modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(1f).clip(RoundedCornerShape(26.dp)))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TrackArt(track = track, modifier = Modifier.fillMaxWidth(0.76f).aspectRatio(1f).clip(RoundedCornerShape(26.dp)))
+                    Spacer(Modifier.height(14.dp))
+                    AudioWaveBar(engine = engine, modifier = Modifier.fillMaxWidth(0.76f))
+                }
 
                 Column(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -235,7 +289,7 @@ fun FullPlayerScreen(
                             Icon(if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, tint = if (isFav) GreenAccent else Color(0xFF374151), modifier = Modifier.size(28.dp))
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
                     if (track.isRadio) {
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.75f)).padding(horizontal = 16.dp, vertical = 12.dp),
