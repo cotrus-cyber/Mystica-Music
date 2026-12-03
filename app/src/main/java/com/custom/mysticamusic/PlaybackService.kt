@@ -1,12 +1,10 @@
 package com.custom.mysticamusic
 
-import android.app.Notification
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.OptIn
-import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -14,12 +12,11 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.MediaButtonReceiver
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionToken
-import androidx.media3.ui.NotificationCompat as Media3NotificationCompat
 import com.google.common.util.concurrent.MoreExecutors
 
 class PlaybackService : MediaSessionService() {
@@ -28,6 +25,8 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build())
+
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -46,33 +45,6 @@ class PlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(openIntent)
             .build()
-
-        // Кастомный провайдер уведомлений для развёрнутого виджета на экране блокировки
-        setMediaNotificationProvider(object : androidx.media3.session.MediaNotification.Provider {
-            @OptIn(UnstableApi::class)
-            override fun createNotification(
-                mediaSession: MediaSession,
-                customLayout: ImmutableList<androidx.media3.session.CommandButton>,
-                actionFactory: androidx.media3.session.MediaNotification.ActionFactory,
-                onNotificationChangedCallback: androidx.media3.session.MediaNotification.Provider.Callback
-            ): androidx.media3.session.MediaNotification {
-                val builder = Media3NotificationCompat.Builder(this@PlaybackService, mediaSession)
-                    .setChannelId("mystica_music_playback")
-                
-                val notification = builder.build()
-                
-                // Принудительно делаем уведомление важным, чтобы оно разворачивалось на экране блокировки
-                notification.flags = notification.flags or Notification.FLAG_INSISTENT or Notification.FLAG_FOREGROUND_SERVICE
-                
-                return androidx.media3.session.MediaNotification(123, notification)
-            }
-
-            override function handleCustomCommand(
-                session: MediaSession,
-                action: String,
-                extras: android.os.Bundle
-            ): Boolean = false
-        })
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
