@@ -129,9 +129,7 @@ fun MysticaMusicApp() {
     val filteredTracks = remember(allTracks, hasFolderFilter, allowedFolders) { if (!hasFolderFilter) allTracks else allTracks.filter { it.folder in allowedFolders } }
     val allFolderStats = remember(allTracks) { allTracks.groupBy { it.folder }.mapValues { it.value.size }.toList().sortedByDescending { it.second } }
     
-    // Безлимитные «Самые популярные»
     val popularTracks = remember(filteredTracks, scores) { filteredTracks.filter { (scores[it.id] ?: 0) > 0 }.sortedByDescending { scores[it.id] ?: 0 } }
-    // Плейлист «Давно не слышал» (сортировка по времени последнего прослушивания: старые сверху)
     val unheardTracks = remember(filteredTracks, scores, lastPlayedMap) {
         filteredTracks.filter { (scores[it.id] ?: 0) > 0 }.sortedBy { lastPlayedMap[it.id] ?: 0L }
     }
